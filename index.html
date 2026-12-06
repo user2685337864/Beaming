@@ -1963,43 +1963,8 @@
   }
 </style>
   <script>
-    // Script imediato para evitar flash de conteúdo e restaurar estado
-    (function() {
-      // Verifica se há um JWT novo chegando pelo hash da URL (#jwt=...)
-      // Isso acontece imediatamente após o callback do Discord
-      var hash = window.location.hash;
-      if (hash && hash.startsWith('#jwt=')) {
-        var hashJwt = decodeURIComponent(hash.slice(5));
-        if (hashJwt) {
-          try { localStorage.setItem('ilegal_jwt', hashJwt); } catch(e) {}
-          // Limpa o hash da URL sem recarregar a página
-          history.replaceState(null, '', window.location.pathname);
-        }
-      }
-
-      var tkn = localStorage.getItem('ilegal_jwt');
-      var activeView = localStorage.getItem('ilegal_active_view') || 'dashboard';
-
-      // Se temos token, assumimos autenticado e preparamos a UI imediatamente
-      if (tkn) {
-        document.documentElement.classList.add('is-authed');
-        // Injetamos um estilo temporário para esconder a wall e mostrar o main imediatamente
-        var style = document.createElement('style');
-        style.id = 'early-auth-style';
-        style.innerHTML =
-          '#login-wall { display: none !important; }' +
-          '#language-choice { display: none !important; }' +
-          '#site-topbar { display: flex !important; }' +
-          '#site-main { display: block !important; }' +
-          '.view { display: none !important; }' +
-          '#view-' + activeView + ' { display: flex !important; }' +
-          '#view-vip { display: none !important; }';
-        document.head.appendChild(style);
-      } else {
-        // Caso contrário, garantimos que a wall apareça
-        document.documentElement.classList.add('is-guest');
-      }
-    })();
+    // A página inicial é pública: exibe sempre a escolha de idioma.
+    document.documentElement.classList.add('is-guest');
   </script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
@@ -4775,168 +4740,37 @@
     });
   }
 
-  // ══════════════════ AUTH ══════════════════
-    (function() {
-      var wall      = document.getElementById('login-wall');
-      var errBox    = document.getElementById('login-error');
-      var avatarBtn = document.getElementById('avatarBtn');
-      var logoutBtn = document.getElementById('logoutBtn');
-      var topbar    = document.getElementById('site-topbar');
-      var siteMain  = document.getElementById('site-main');
-      var languageChoice = document.getElementById('language-choice');
+  // Acesso público: os cards de idioma substituem a antiga etapa de verificação.
+  (function() {
+    var wall = document.getElementById('login-wall');
+    var topbar = document.getElementById('site-topbar');
+    var siteMain = document.getElementById('site-main');
+    var languageChoice = document.getElementById('language-choice');
+    var ptChoice = document.getElementById('languagePortuguese');
+    var enChoice = document.getElementById('languageEnglish');
 
-      var currentLanguage = 'pt';
-      var errorMsgs = {
-        pt: {
-          no_access:    'Você não tem o cargo necessário neste servidor Discord.',
-          auth_failed:  'Falha na autenticação. Tente novamente.',
-          missing_code: 'Código de autorização ausente. Tente novamente.',
-        },
-        en: {
-          no_access:    'You do not have the required role in this Discord server.',
-          auth_failed:  'Authentication failed. Please try again.',
-          missing_code: 'Authorization code is missing. Please try again.',
-        },
-      };
+    function openPortuguese() {
+      try {
+        localStorage.setItem('millenium_language', 'pt');
+        localStorage.setItem('ilegal_active_view', 'dashboard');
+      } catch (e) {}
+      if (wall) wall.style.display = 'none';
+      if (languageChoice) languageChoice.style.display = 'none';
+      if (topbar) topbar.style.display = 'flex';
+      if (siteMain) siteMain.style.display = 'block';
+      currentUser = {};
+      var vipNavItem = document.getElementById('vipNavItem');
+      var adminNavItem = document.getElementById('adminNavItem');
+      if (vipNavItem) vipNavItem.style.display = 'none';
+      if (adminNavItem) adminNavItem.style.display = 'none';
+      showView('dashboard');
+    }
 
-      function showError(msg) {
-        errBox.textContent = msg;
-        errBox.style.cssText = 'display:block;padding:12px 16px;border-radius:10px;font-size:14px;font-weight:600;margin:8px 0 4px;background:rgba(220,220,224,0.18);border:1.5px solid rgba(220,220,224,0.7);color:#ffffff;';
-      }
-
-      // Erro na URL (?error=...) — exibido depois que o usuário escolher o idioma.
-      var urlError = new URLSearchParams(window.location.search).get('error');
-      if (urlError) history.replaceState(null, '', window.location.pathname);
-
-      // JWT no hash (#jwt=...) vindo do callback
-      var hash = window.location.hash;
-      if (hash && hash.startsWith('#jwt=')) {
-        var jwt = decodeURIComponent(hash.slice(5));
-        try { localStorage.setItem('ilegal_jwt', jwt); } catch(e) {}
-        history.replaceState(null, '', window.location.pathname);
-      }
-
-      function getToken() {
-        try { return localStorage.getItem('ilegal_jwt'); } catch(e) { return null; }
-      }
-
-      function showDashboard(user) {
-        // Remove o estilo temporário de "early-auth" agora que o JS principal assumiu
-        const earlyStyle = document.getElementById('early-auth-style');
-        if(earlyStyle) earlyStyle.remove();
-
-        wall.style.display = 'none';
-        topbar.style.display = 'flex';
-        siteMain.style.display = 'block';
-        if (languageChoice) { languageChoice.classList.remove('show'); languageChoice.style.display = 'none'; }
-        errBox.style.display = 'none';
-
-        currentUser = user || {};
-        if (vipNavItem) {
-          const canAccessVip = Boolean(currentUser.hasVipAccess);
-          vipNavItem.style.display = canAccessVip ? 'flex' : 'none';
-          const adminNavItem = document.getElementById('adminNavItem');
-          if (adminNavItem) { adminNavItem.style.display = currentUser.isAdmin ? 'flex' : 'none'; adminNavItem.setAttribute('aria-hidden', currentUser.isAdmin ? 'false' : 'true'); }
-          vipNavItem.setAttribute('aria-hidden', canAccessVip ? 'false' : 'true');
-        }
-
-        // Restaura a view ativa persistida
-        const savedView = localStorage.getItem('ilegal_active_view') || 'dashboard';
-        showView(savedView);
-
-        if (user && user.userId) {
-          var avatarUrl = user.avatar
-            ? 'https://cdn.discordapp.com/avatars/' + user.userId + '/' + user.avatar + '.png?size=128'
-            : 'https://cdn.discordapp.com/embed/avatars/' + (parseInt(user.userId) % 6) + '.png';
-          avatarBtn.innerHTML = '<img src="' + avatarUrl + '" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">';
-          avatarBtn.style.padding = '0';
-          avatarBtn.style.overflow = 'hidden';
-        }
-      }
-
-      function showVerification(language) {
-        currentLanguage = language === 'en' ? 'en' : 'pt';
-        var english = currentLanguage === 'en';
-        var nick = document.getElementById('lw-nick');
-        var desc = document.getElementById('lw-desc');
-        var loginBtn = document.getElementById('lw-btn');
-        var foot = document.getElementById('lw-foot');
-        if (loginBtn) loginBtn.href = '/api/auth/discord?state=' + currentLanguage;
-        if (nick) nick.textContent = english ? 'Millenium' : 'Millenium';
-        if (desc) desc.textContent = english
-          ? 'Only verified members can access our site, so return to our server and complete your verification!'
-          : 'Somente membros verificados podem acessar ao nosso site, então volte ao nosso servidor e faça a sua verificação!';
-        if (loginBtn) loginBtn.innerHTML = english
-          ? '<svg width="18" height="14" viewBox="0 0 71 55" fill="none"><path d="M60.1 4.9A58.5 58.5 0 0 0 45.5.4a40 40 0 0 0-1.8 3.7 54.1 54.1 0 0 0-16.4 0A40 40 0 0 0 25.5.4 58.4 58.4 0 0 0 10.8 4.9C1.6 18.7-.9 32.2.3 45.5a58.9 58.9 0 0 0 18 9.1 44 44 0 0 0 3.8-6.2 38.3 38.3 0 0 1-6-2.9l1.5-1.1a42.1 42.1 0 0 0 36 0l1.5 1.1a38.4 38.4 0 0 1-6 2.9 43.8 43.8 0 0 0 3.8 6.2 58.7 58.7 0 0 0 18-9A58.6 58.6 0 0 0 60.1 4.9ZM23.7 37.3c-3.6 0-6.5-3.3-6.5-7.3s2.9-7.3 6.5-7.3 6.6 3.3 6.5 7.3c0 4-2.9 7.3-6.5 7.3Zm23.6 0c-3.6 0-6.5-3.3-6.5-7.3s2.9-7.3 6.5-7.3 6.6 3.3 6.5 7.3c0 4-2.9 7.3-6.5 7.3Z" fill="currentColor"/></svg> Sign in with Discord'
-          : '<svg width="18" height="14" viewBox="0 0 71 55" fill="none"><path d="M60.1 4.9A58.5 58.5 0 0 0 45.5.4a40 40 0 0 0-1.8 3.7 54.1 54.1 0 0 0-16.4 0A40 40 0 0 0 25.5.4 58.4 58.4 0 0 0 10.8 4.9C1.6 18.7-.9 32.2.3 45.5a58.9 58.9 0 0 0 18 9.1 44 44 0 0 0 3.8-6.2 38.3 38.3 0 0 1-6-2.9l1.5-1.1a42.1 42.1 0 0 0 36 0l1.5 1.1a38.4 38.4 0 0 1-6 2.9 43.8 43.8 0 0 0 3.8 6.2 58.7 58.7 0 0 0 18-9A58.6 58.6 0 0 0 60.1 4.9ZM23.7 37.3c-3.6 0-6.5-3.3-6.5-7.3s2.9-7.3 6.5-7.3 6.6 3.3 6.5 7.3c0 4-2.9 7.3-6.5 7.3Zm23.6 0c-3.6 0-6.5-3.3-6.5-7.3s2.9-7.3 6.5-7.3 6.6 3.3 6.5 7.3c0 4-2.9 7.3-6.5 7.3Z" fill="currentColor"/></svg> Entrar com Discord';
-        if (foot) foot.lastChild.textContent = english
-          ? ' You need the server role to access the site.'
-          : ' Você precisa ter o cargo no servidor para acessar.';
-        if (languageChoice) { languageChoice.classList.remove('show'); languageChoice.style.display = 'none'; }
-        wall.classList.remove('hidden');
-        wall.style.display = 'flex';
-        topbar.style.display = 'none';
-        siteMain.style.display = 'none';
-        errBox.style.display = 'none';
-        if (urlError) {
-          var localizedError = (errorMsgs[currentLanguage] || errorMsgs.pt)[urlError] || (english ? 'Error: ' + urlError : 'Erro: ' + urlError);
-          showError(localizedError);
-        }
-        try { localStorage.setItem('millenium_language', currentLanguage); } catch(e) {}
-      }
-      var ptChoice=document.getElementById('languagePortuguese');
-      var enChoice=document.getElementById('languageEnglish');
-      if(ptChoice) ptChoice.addEventListener('click', function(){ showVerification('pt'); });
-      if(enChoice) enChoice.addEventListener('click', function(){ showVerification('en'); });
-
-      function checkAuth() {
-        var tkn = getToken();
-
-        // Se não houver token, garantimos que a wall esteja visível
-        if (!tkn) {
-          wall.style.display = 'none';
-          topbar.style.display = 'none';
-          siteMain.style.display = 'none';
-          if (languageChoice) { languageChoice.classList.add('show'); languageChoice.style.display = 'flex'; }
-          return;
-        }
-
-        var headers = { 'Cache-Control': 'no-cache' };
-        headers['Authorization'] = 'Bearer ' + tkn;
-
-        fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: headers })
-          .then(function(r) {
-            if (!r.ok) {
-              try { localStorage.removeItem('ilegal_jwt'); } catch(e) {}
-              throw new Error('unauth');
-            }
-            return r.json();
-          })
-          .then(function(user) { showDashboard(user); })
-          .catch(function() {
-            // Se falhar a autenticação, removemos o estilo temporário e mostramos a wall
-            const earlyStyle = document.getElementById('early-auth-style');
-            if(earlyStyle) earlyStyle.remove();
-            wall.style.display = 'none';
-            topbar.style.display = 'none';
-            siteMain.style.display = 'none';
-            if (languageChoice) { languageChoice.classList.add('show'); languageChoice.style.display = 'flex'; }
-          });
-      }
-
-      checkAuth();
-
-      // O clique nativo cobre mouse e toque; não adicionar touchstart para evitar duplicidade.
-
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', function() {
-          try { localStorage.removeItem('ilegal_jwt'); } catch(e) {}
-          fetch('/api/auth/logout', { method: 'POST' }).finally(function() {
-            window.location.reload();
-          });
-        });
-      }
-    })();
+    if (ptChoice) ptChoice.addEventListener('click', openPortuguese);
+    if (enChoice) enChoice.addEventListener('click', function() {
+      window.location.href = 'english.html';
+    });
+  })();
     // ══════════════════════════════════════════
 
 </script>

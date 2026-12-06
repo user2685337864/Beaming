@@ -2260,34 +2260,11 @@
 
 </style>
   <script>
-    // Verificação Discord OAuth — JWT guardado no localStorage (ilegal_jwt)
-    (function() {
-            var hash = window.location.hash;
-      if (hash && hash.startsWith('#jwt=')) {
-        var hashJwt = decodeURIComponent(hash.slice(5));
-        if (hashJwt) {
-          try { localStorage.setItem('ilegal_jwt', hashJwt); } catch(e) {}
-          history.replaceState(null, '', window.location.pathname);
-        }
-      }
-      var tkn = localStorage.getItem('ilegal_jwt');
-      var activeView = localStorage.getItem('millenium_en_active_view') || 'dashboard';
-
-      if (tkn) {
-        document.documentElement.classList.add('is-authed');
-        var style = document.createElement('style');
-        style.id = 'early-auth-style';
-        style.innerHTML =
-          '#login-wall { display: none !important; }' +
-          '#site-topbar { display: flex !important; }' +
-          '#site-main { display: block !important; }' +
-          '.view { display: none !important; }' +
-          '#view-' + activeView + ' { display: flex !important; }';
-        document.head.appendChild(style);
-      } else {
-        document.documentElement.classList.add('is-guest');
-      }
-    })();
+    // A versão em inglês também é pública e abre diretamente no conteúdo.
+    document.documentElement.classList.add('is-guest');
+    var publicEntryStyle = document.createElement('style');
+    publicEntryStyle.textContent = '#login-wall{display:none!important}#site-topbar{display:flex!important}#site-main{display:block!important}.view{display:none!important}#view-dashboard{display:flex!important}';
+    document.head.appendChild(publicEntryStyle);
   </script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
@@ -4570,138 +4547,20 @@
     });
   }
 
-    // ══════════════════ AUTH: VERIFICAÇÃO DISCORD OAUTH ══════════════════
+    // Acesso público: não exige login ou verificação Discord.
     (function() {
-      var wall      = document.getElementById('login-wall');
-      var topbar    = document.getElementById('site-topbar');
-      var siteMain  = document.getElementById('site-main');
-      var errorBox  = document.getElementById('login-error');
-      var lwBtn     = document.getElementById('lw-btn');
-
-      const errorMessages = {
-        'no_access':   'You do not have the required role in the server. Verify in our Discord and try again.',
-        'auth_failed': 'Verification failed. Please try signing in with Discord again.',
-        'missing_code':'Something went wrong during sign-in. Please try again.',
-      };
-
-      function showWall(msgKey) {
-        const earlyStyle = document.getElementById('early-auth-style');
-        if(earlyStyle) earlyStyle.remove();
-        try { localStorage.removeItem('ilegal_jwt'); } catch(e) {}
-        if (wall) wall.style.display = 'flex';
-        if (topbar) topbar.style.display = 'none';
-        if (siteMain) siteMain.style.display = 'none';
-        if (errorBox) {
-          if (msgKey && errorMessages[msgKey]) {
-            errorBox.textContent = errorMessages[msgKey];
-            errorBox.style.display = 'block';
-          } else {
-            errorBox.style.display = 'none';
-          }
-        }
-        if (lwBtn) lwBtn.style.pointerEvents = 'auto';
-        if (avatarBtn) avatarBtn.classList.remove('open');
-        if (avatarBtn) avatarBtn.setAttribute('aria-expanded', 'false');
-        if (accountDropdown) accountDropdown.classList.remove('show');
+      var wall = document.getElementById('login-wall');
+      var topbar = document.getElementById('site-topbar');
+      var siteMain = document.getElementById('site-main');
+      var adminNavItem = document.getElementById('adminNavItem');
+      if (wall) wall.style.display = 'none';
+      if (topbar) topbar.style.display = 'flex';
+      if (siteMain) siteMain.style.display = 'block';
+      if (adminNavItem) {
+        adminNavItem.style.display = 'none';
+        adminNavItem.setAttribute('aria-hidden', 'true');
       }
-
-      function showDashboard(userObj) {
-        var username = (userObj && userObj.username) || 'User';
-        var adminNavItem = document.getElementById('adminNavItem');
-        if (adminNavItem) { adminNavItem.style.display = userObj && userObj.isAdmin ? 'flex' : 'none'; adminNavItem.setAttribute('aria-hidden', userObj && userObj.isAdmin ? 'false' : 'true'); }
-        const earlyStyle = document.getElementById('early-auth-style');
-        if(earlyStyle) earlyStyle.remove();
-        if (wall) wall.style.display = 'none';
-        if (topbar) topbar.style.display = 'flex';
-        if (siteMain) siteMain.style.display = 'block';
-        const savedView = localStorage.getItem('millenium_en_active_view') || 'dashboard';
-        showView(savedView);
-        if (username && lwBtn) {
-          lwBtn.innerHTML = '<span style="display:flex;align-items:center;gap:10px;font-family:\'Space Grotesk\',sans-serif;font-weight:700;font-size:14px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> ' + username + ' — Leave</span>';
-          lwBtn.setAttribute('role', 'button');
-        }
-        if (userObj && userObj.userId && avatarBtn) {
-          var avatarUrl = userObj.avatar
-            ? 'https://cdn.discordapp.com/avatars/' + userObj.userId + '/' + userObj.avatar + '.png?size=128'
-            : 'https://cdn.discordapp.com/embed/avatars/' + (parseInt(userObj.userId) % 6) + '.png';
-          avatarBtn.innerHTML = '<img src="' + avatarUrl + '" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">';
-          avatarBtn.style.padding = '0';
-          avatarBtn.style.overflow = 'hidden';
-        }
-      }
-
-      var avatarBtn = document.getElementById('avatarBtn');
-      var accountDropdown = document.getElementById('accountDropdown');
-      var logoutBtn = document.getElementById('logoutBtn');
-
-      function openAccountDropdown(){
-        if (avatarBtn) avatarBtn.classList.add('open');
-        if (avatarBtn) avatarBtn.setAttribute('aria-expanded', 'true');
-        if (accountDropdown) accountDropdown.classList.add('show');
-      }
-      function closeAccountDropdown(){
-        if (avatarBtn) avatarBtn.classList.remove('open');
-        if (avatarBtn) avatarBtn.setAttribute('aria-expanded', 'false');
-        if (accountDropdown) accountDropdown.classList.remove('show');
-      }
-      if (avatarBtn) {
-        avatarBtn.addEventListener('click', function(e) {
-          e.stopPropagation();
-          accountDropdown.classList.contains('show') ? closeAccountDropdown() : openAccountDropdown();
-        });
-      }
-      document.addEventListener('click', function(e) {
-        if (accountDropdown && !accountDropdown.contains(e.target) && e.target !== avatarBtn) {
-          closeAccountDropdown();
-        }
-      });
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', function() {
-          try { localStorage.removeItem('ilegal_jwt'); } catch(err) {}
-          closeAccountDropdown();
-          fetch('/api/auth/logout', { method: 'POST' }).finally(function() {
-            window.location.reload();
-          });
-        });
-      }
-
-      var tkn = localStorage.getItem('ilegal_jwt');
-      if (!tkn) {
-        showWall(window.location.search.includes('error=') ?
-          (window.location.search.match(/error=([^&]+)/)||[])[1] : null);
-        history.replaceState(null, '', window.location.pathname);
-        return;
-      }
-
-      fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tkn } })
-        .then(function(res) {
-          if (!res.ok) throw new Error('unauthorized');
-          return res.json();
-        })
-        .then(function(user) { showDashboard(user); })
-        .catch(function() { showWall(); });
-
-      if (lwBtn) {
-        lwBtn.addEventListener('click', function(e) {
-          if (localStorage.getItem('ilegal_jwt')) {
-            e.preventDefault();
-            try { localStorage.removeItem('ilegal_jwt'); } catch(err) {}
-            fetch('/api/auth/logout', { method: 'POST' }).finally(function() {
-              window.location.reload();
-            });
-          }
-        });
-      }
-
-
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', function() {
-          try { localStorage.removeItem('ilegal_jwt'); } catch(e) {}
-          fetch('/api/auth/logout', { method: 'POST' }).finally(function() {
-            window.location.reload();
-          });
-        });
-      }
+      showView('dashboard');
     })();
     // ══════════════════════════════════════════
 
