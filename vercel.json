@@ -5,7 +5,7 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/((?!api/|NexusPro\\.zip$).*)",
+      "source": "/((?!api/|NexusPro\\.zip$|english\\.html$).*)",
       "destination": "/index.html"
     }
   ],
